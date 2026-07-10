@@ -9,6 +9,20 @@ import { validateInputLength } from '../safety/validation.js';
 
 import type SmtpService from '../services/smtp.service.js';
 
+const attachmentsSchema = z
+  .array(
+    z.object({
+      path: z.string().describe('Absolute path to the file on disk to attach'),
+      filename: z
+        .string()
+        .optional()
+        .describe('Override attachment filename (defaults to basename of path)'),
+      contentType: z.string().optional().describe('MIME type override, e.g. application/pdf'),
+    }),
+  )
+  .optional()
+  .describe('Local files to attach');
+
 export default function registerSendTools(server: McpServer, smtpService: SmtpService): void {
   // ---------------------------------------------------------------------------
   // send_email
@@ -24,9 +38,14 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
       cc: z.array(z.string().email()).optional().describe('CC recipients'),
       bcc: z.array(z.string().email()).optional().describe('BCC recipients'),
       html: z.boolean().default(false).describe('Send as HTML (default: plain text)'),
+      attachments: attachmentsSchema,
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (params) => {
+      const attNames = (params.attachments ?? []).map(
+        (a) => a.filename ?? a.path.split('/').pop() ?? a.path,
+      );
+      const attLine = attNames.length > 0 ? `\nAttachments: ${attNames.join(', ')}` : '';
       try {
         validateInputLength(params.subject, 998, 'Subject');
         validateInputLength(params.body, 5_000_000, 'Body');
@@ -34,14 +53,14 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         await audit.log(
           'send_email',
           params.account,
-          { to: params.to, subject: params.subject },
+          { to: params.to, subject: params.subject, attachments: attNames },
           'ok',
         );
         return {
           content: [
             {
               type: 'text' as const,
-              text: `✅ Email sent successfully!\nTo: ${params.to.join(', ')}\nSubject: ${params.subject}\nMessage-ID: ${result.messageId}`,
+              text: `✅ Email sent successfully!\nTo: ${params.to.join(', ')}\nSubject: ${params.subject}\nMessage-ID: ${result.messageId}${attLine}`,
             },
           ],
         };
@@ -50,7 +69,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         await audit.log(
           'send_email',
           params.account,
-          { to: params.to, subject: params.subject },
+          { to: params.to, subject: params.subject, attachments: attNames },
           'error',
           errMsg,
         );
@@ -80,6 +99,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
       body: z.string().describe('Reply body content'),
       replyAll: z.boolean().default(false).describe('Reply to all recipients'),
       html: z.boolean().default(false).describe('Send as HTML'),
+      attachments: attachmentsSchema,
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (params) => {
@@ -134,6 +154,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
       to: z.array(z.string().email()).min(1).describe('Forward to these recipients'),
       body: z.string().optional().describe('Additional message above the forwarded content'),
       cc: z.array(z.string().email()).optional().describe('CC recipients'),
+      attachments: attachmentsSchema,
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (params) => {
