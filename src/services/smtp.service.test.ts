@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { IConnectionManager } from '../connections/types.js';
 import type RateLimiter from '../safety/rate-limiter.js';
 import type ImapService from './imap.service.js';
@@ -123,6 +126,40 @@ describe('SmtpService', () => {
       const call = transport.sendMail.mock.calls[0][0];
       expect(call.html).toBe('<h1>Hello</h1>');
       expect(call.text).toBeUndefined();
+    });
+
+    it('attaches resolved files when attachments are provided', async () => {
+      const tmp = await mkdtemp(join(tmpdir(), 'smtp-att-'));
+      const file = join(tmp, 'quote.pdf');
+      await writeFile(file, 'pdf-bytes');
+      try {
+        const result = await service.sendEmail('test', {
+          to: ['a@example.com'],
+          subject: 'With file',
+          body: 'see attachment',
+          attachments: [{ path: file }],
+        });
+
+        expect(result.status).toBe('sent');
+        expect(transport.sendMail).toHaveBeenCalledWith(
+          expect.objectContaining({
+            attachments: [{ filename: 'quote.pdf', path: file }],
+          }),
+        );
+      } finally {
+        await rm(tmp, { recursive: true, force: true });
+      }
+    });
+
+    it('omits the attachments field when none are provided', async () => {
+      await service.sendEmail('test', {
+        to: ['a@example.com'],
+        subject: 'No file',
+        body: 'plain',
+      });
+
+      const call = transport.sendMail.mock.calls[0][0];
+      expect(call.attachments).toBeUndefined();
     });
   });
 });

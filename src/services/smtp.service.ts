@@ -7,6 +7,8 @@
 import type { IConnectionManager } from '../connections/types.js';
 import type RateLimiter from '../safety/rate-limiter.js';
 import type { SendResult } from '../types/index.js';
+import type { AttachmentInput } from './attachments.js';
+import { resolveAttachments } from './attachments.js';
 import type ImapService from './imap.service.js';
 
 export default class SmtpService {
@@ -29,12 +31,14 @@ export default class SmtpService {
       cc?: string[];
       bcc?: string[];
       html?: boolean;
+      attachments?: AttachmentInput[];
     },
   ): Promise<SendResult> {
     this.checkRateLimit(accountName);
 
     const account = this.connections.getAccount(accountName);
     const transport = await this.connections.getSmtpTransport(accountName);
+    const attachments = await resolveAttachments(options.attachments);
 
     const result = await transport.sendMail({
       from: account.fullName ? `"${account.fullName}" <${account.email}>` : account.email,
@@ -43,6 +47,7 @@ export default class SmtpService {
       bcc: options.bcc?.join(', '),
       subject: options.subject,
       ...(options.html ? { html: options.body } : { text: options.body }),
+      ...(attachments ? { attachments } : {}),
     });
 
     return {
