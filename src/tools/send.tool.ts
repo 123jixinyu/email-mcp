@@ -2,6 +2,7 @@
  * MCP tools: send_email, reply_email, forward_email
  */
 
+import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import audit from '../safety/audit.js';
@@ -42,9 +43,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (params) => {
-      const attNames = (params.attachments ?? []).map(
-        (a) => a.filename ?? a.path.split('/').pop() ?? a.path,
-      );
+      const attNames = (params.attachments ?? []).map((a) => a.filename ?? basename(a.path));
       const attLine = attNames.length > 0 ? `\nAttachments: ${attNames.join(', ')}` : '';
       try {
         validateInputLength(params.subject, 998, 'Subject');
@@ -103,12 +102,13 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (params) => {
+      const attNames = (params.attachments ?? []).map((a) => a.filename ?? basename(a.path));
       try {
         const result = await smtpService.replyToEmail(params.account, params);
         await audit.log(
           'reply_email',
           params.account,
-          { emailId: params.emailId, mailbox: params.mailbox },
+          { emailId: params.emailId, mailbox: params.mailbox, attachments: attNames },
           'ok',
         );
         return {
@@ -124,7 +124,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         await audit.log(
           'reply_email',
           params.account,
-          { emailId: params.emailId, mailbox: params.mailbox },
+          { emailId: params.emailId, mailbox: params.mailbox, attachments: attNames },
           'error',
           errMsg,
         );
@@ -158,12 +158,13 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (params) => {
+      const attNames = (params.attachments ?? []).map((a) => a.filename ?? basename(a.path));
       try {
         const result = await smtpService.forwardEmail(params.account, params);
         await audit.log(
           'forward_email',
           params.account,
-          { to: params.to, emailId: params.emailId },
+          { to: params.to, emailId: params.emailId, attachments: attNames },
           'ok',
         );
         return {
@@ -179,7 +180,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         await audit.log(
           'forward_email',
           params.account,
-          { to: params.to, emailId: params.emailId },
+          { to: params.to, emailId: params.emailId, attachments: attNames },
           'error',
           errMsg,
         );
