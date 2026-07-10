@@ -41,7 +41,19 @@ function createMockRateLimiter(allowed = true) {
 }
 
 function createMockImapService() {
-  return {} as unknown as ImapService;
+  return {
+    getEmail: vi.fn().mockResolvedValue({
+      messageId: '<orig@example.com>',
+      references: [],
+      from: { name: 'Sender', address: 'sender@example.com' },
+      to: [{ name: 'Us', address: 'test@example.com' }],
+      cc: [],
+      subject: 'Orig',
+      date: '2026-01-01',
+      bodyText: 'original body',
+      bodyHtml: undefined,
+    }),
+  } as unknown as ImapService;
 }
 
 // ---------------------------------------------------------------------------
@@ -160,6 +172,54 @@ describe('SmtpService', () => {
 
       const call = transport.sendMail.mock.calls[0][0];
       expect(call.attachments).toBeUndefined();
+    });
+  });
+
+  describe('replyToEmail attachments', () => {
+    it('passes attachments through to sendMail', async () => {
+      const tmp = await mkdtemp(join(tmpdir(), 'reply-att-'));
+      const file = join(tmp, 'reply.pdf');
+      await writeFile(file, 'x');
+      try {
+        await service.replyToEmail('test', {
+          emailId: '123',
+          mailbox: 'INBOX',
+          body: 'ok',
+          attachments: [{ path: file }],
+        });
+
+        expect(transport.sendMail).toHaveBeenCalledWith(
+          expect.objectContaining({
+            attachments: [{ filename: 'reply.pdf', path: file }],
+          }),
+        );
+      } finally {
+        await rm(tmp, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('forwardEmail attachments', () => {
+    it('passes attachments through to sendMail', async () => {
+      const tmp = await mkdtemp(join(tmpdir(), 'fwd-att-'));
+      const file = join(tmp, 'fwd.pdf');
+      await writeFile(file, 'x');
+      try {
+        await service.forwardEmail('test', {
+          emailId: '123',
+          mailbox: 'INBOX',
+          to: ['dest@example.com'],
+          attachments: [{ path: file }],
+        });
+
+        expect(transport.sendMail).toHaveBeenCalledWith(
+          expect.objectContaining({
+            attachments: [{ filename: 'fwd.pdf', path: file }],
+          }),
+        );
+      } finally {
+        await rm(tmp, { recursive: true, force: true });
+      }
     });
   });
 });

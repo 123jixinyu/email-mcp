@@ -68,6 +68,7 @@ export default class SmtpService {
       body: string;
       replyAll?: boolean;
       html?: boolean;
+      attachments?: AttachmentInput[];
     },
   ): Promise<SendResult> {
     this.checkRateLimit(accountName);
@@ -102,6 +103,7 @@ export default class SmtpService {
       : `Re: ${original.subject}`;
 
     const transport = await this.connections.getSmtpTransport(accountName);
+    const attachments = await resolveAttachments(options.attachments);
 
     const result = await transport.sendMail({
       from: account.fullName ? `"${account.fullName}" <${account.email}>` : account.email,
@@ -111,6 +113,7 @@ export default class SmtpService {
       inReplyTo: original.messageId,
       references: references.join(' '),
       ...(options.html ? { html: options.body } : { text: options.body }),
+      ...(attachments ? { attachments } : {}),
     });
 
     return {
@@ -131,6 +134,7 @@ export default class SmtpService {
       to: string[];
       body?: string;
       cc?: string[];
+      attachments?: AttachmentInput[];
     },
   ): Promise<SendResult> {
     this.checkRateLimit(accountName);
@@ -157,6 +161,7 @@ export default class SmtpService {
     const fullBody = (options.body ?? '') + forwardHeader + originalBody;
 
     const transport = await this.connections.getSmtpTransport(accountName);
+    const attachments = await resolveAttachments(options.attachments);
 
     const result = await transport.sendMail({
       from: account.fullName ? `"${account.fullName}" <${account.email}>` : account.email,
@@ -164,6 +169,7 @@ export default class SmtpService {
       cc: options.cc?.join(', '),
       subject,
       text: fullBody,
+      ...(attachments ? { attachments } : {}),
     });
 
     return {
